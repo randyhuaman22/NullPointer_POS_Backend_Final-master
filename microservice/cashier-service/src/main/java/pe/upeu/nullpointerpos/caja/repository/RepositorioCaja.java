@@ -29,6 +29,91 @@ public class RepositorioCaja {
     private RespuestaTurnoCaja turno(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new RespuestaTurnoCaja(rs.getLong("id_turno"), rs.getString("codigo_cajero"), rs.getBigDecimal("monto_inicial"), rs.getString("estado"), rs.getObject("fecha_apertura", java.time.OffsetDateTime.class), rs.getObject("fecha_cierre", java.time.OffsetDateTime.class), rs.getBigDecimal("monto_esperado"), rs.getBigDecimal("monto_real"), rs.getBigDecimal("diferencia"));
     }
+
+    public Long idCajeroDeTurno(Long idTurno) {
+        return jdbc.query("SELECT id_cajero FROM esquema_caja.turnos_caja WHERE id_turno=?",
+                rs -> rs.next() ? rs.getLong("id_cajero") : null, idTurno);
+    }
+
+    public RespuestaResumenTurnoCaja resumenTurnoActual(Long idCajero) {
+        List<RespuestaResumenTurnoCaja> lista = jdbc.query(
+                "SELECT * FROM esquema_caja.turnos_caja WHERE id_cajero=? ORDER BY CASE WHEN estado='ABIERTO' THEN 0 ELSE 1 END, id_turno DESC LIMIT 1",
+                (rs, i) -> construirResumenDesdeRow(rs), idCajero);
+        return lista.isEmpty() ? null : lista.get(0);
+    }
+
+    public List<RespuestaResumenTurnoCaja> listarResumenesTurnos(Long idCajeroFiltro, int limite) {
+        int lim = Math.max(1, Math.min(limite, 100));
+        if (idCajeroFiltro != null) {
+            return jdbc.query(
+                    "SELECT * FROM esquema_caja.turnos_caja WHERE id_cajero=? ORDER BY CASE WHEN estado='ABIERTO' THEN 0 ELSE 1 END, id_turno DESC LIMIT ?",
+                    (rs, i) -> construirResumenDesdeRow(rs), idCajeroFiltro, lim);
+        }
+        return jdbc.query(
+                "SELECT * FROM esquema_caja.turnos_caja ORDER BY CASE WHEN estado='ABIERTO' THEN 0 ELSE 1 END, id_turno DESC LIMIT ?",
+                (rs, i) -> construirResumenDesdeRow(rs), lim);
+    }
+
+    private RespuestaResumenTurnoCaja construirResumenDesdeRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        long idTurno = rs.getLong("id_turno");
+        long idCajero = rs.getLong("id_cajero");
+        String codigoCajero = rs.getString("codigo_cajero");
+        BigDecimal montoInicial = rs.getBigDecimal("monto_inicial");
+        String estado = rs.getString("estado");
+        var fechaApertura = rs.getObject("fecha_apertura", java.time.OffsetDateTime.class);
+        var fechaCierre = rs.getObject("fecha_cierre", java.time.OffsetDateTime.class);
+        BigDecimal montoReal = rs.getBigDecimal("monto_real");
+        BigDecimal diferencia = rs.getBigDecimal("diferencia");
+
+        Map<String, BigDecimal> porMetodo = new LinkedHashMap<>();
+        jdbc.query(
+                "SELECT pp.metodo, COALESCE(SUM(pp.importe),0) AS total " +
+                "FROM esquema_caja.partes_pago pp " +
+                "JOIN esquema_caja.pagos p ON p.id_pago = pp.id_pago " +
+                "WHERE p.id_turno=? AND p.estado='CONFIRMADO' " +
+                "GROUP BY pp.metodo",
+                rset -> {
+                    porMetodo.put(rset.getString("metodo").toUpperCase(Locale.ROOT), rset.getBigDecimal("total"));
+                },
+                idTurno);
+
+        BigDecimal ef = porMetodo.getOrDefault("EFECTIVO", BigDecimal.ZERO);
+        BigDecimal yp = porMetodo.getOrDefault("YAPE", BigDecimal.ZERO);
+        BigDecimal pl = porMetodo.getOrDefault("PLIN", BigDecimal.ZERO);
+        BigDecimal tj = porMetodo.getOrDefault("TARJETA", BigDecimal.ZERO);
+        BigDecimal digital = yp.add(pl).add(tj);
+
+        List<RespuestaPagoTurno> pagos = jdbc.query(
+                "SELECT id_pago, id_pedido, metodo, importe, importe_recibido, vuelto, numero_operacion, ultimos_digitos, estado, fecha_creacion " +
+                "FROM esquema_caja.pagos WHERE id_turno=? ORDER BY id_pago DESC",
+                (pRs, idx) -> new RespuestaPagoTurno(
+                        pRs.getLong("id_pago"),
+                        pRs.getLong("id_pedido"),
+                        pRs.getString("metodo"),
+                        pRs.getBigDecimal("importe"),
+                        pRs.getBigDecimal("importe_recibido"),
+                        pRs.getBigDecimal("vuelto"),
+                        pRs.getString("numero_operacion"),
+                        pRs.getString("ultimos_digitos"),
+                        pRs.getString("estado"),
+                        pRs.getObject("fecha_creacion", java.time.OffsetDateTime.class)
+                ),
+                idTurno);
+
+        int cantidadPagos = 0;
+        BigDecimal totalVentas = BigDecimal.ZERO;
+        for (RespuestaPagoTurno p : pagos) {
+            if ("CONFIRMADO".equalsIgnoreCase(p.estado())) {
+                cantidadPagos++;
+                totalVentas = totalVentas.add(p.importe() != null ? p.importe() : BigDecimal.ZERO);
+            }
+        }
+        BigDecimal efectivoEsperado = montoInicial.add(ef);
+        return new RespuestaResumenTurnoCaja(
+                idTurno, idCajero, codigoCajero, estado, montoInicial, fechaApertura, fechaCierre,
+                cantidadPagos, totalVentas, ef, yp, pl, tj, digital, efectivoEsperado, montoReal, diferencia, pagos
+        );
+    }
     public boolean existeIdempotencia(String key) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM esquema_caja.pagos WHERE idempotencia=?", Integer.class, key);
         return n != null && n > 0;

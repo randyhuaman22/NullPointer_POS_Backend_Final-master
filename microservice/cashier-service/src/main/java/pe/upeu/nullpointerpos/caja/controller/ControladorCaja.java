@@ -23,7 +23,24 @@ public class ControladorCaja {
  // [T-45..T-47 END]
  // [HU-20 START]
  @PostMapping("/cierre") public RespuestaCierreCaja cerrar(@Valid @RequestBody SolicitudCierreCaja s,Authentication a){return servicio.cerrar(Long.valueOf(a.getCredentials().toString()),s);}
+ @PostMapping("/turnos/{idTurno}/cierre") public RespuestaCierreCaja cerrarTurnoPorId(@PathVariable Long idTurno,@Valid @RequestBody SolicitudCierreCaja s,Authentication a){return servicio.cerrarPorId(idTurno,Long.valueOf(a.getCredentials().toString()),esAdmin(a),s);}
+ @GetMapping("/turnos/resumen-actual") public RespuestaResumenTurnoCaja resumenTurnoActual(Authentication a){return servicio.resumenTurnoActual(Long.valueOf(a.getCredentials().toString()));}
+ @GetMapping("/turnos") public java.util.List<RespuestaResumenTurnoCaja> listarTurnos(Authentication a){return servicio.listarTurnosResumen(Long.valueOf(a.getCredentials().toString()),esAdmin(a));}
  // [HU-20 END]
  @GetMapping("/pagos/{idPago}") public RespuestaPago buscarPago(@PathVariable Long idPago){var p=repo.buscarPago(idPago);if(p==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Pago no encontrado.");return p;}
+ /**
+  * Los filtros JWT normalmente entregan ROLE_ADMINISTRADOR, pero algunos
+  * tokens/entornos antiguos conservan ADMINISTRADOR o ADMIN. Normalizamos
+  * aquí para que el administrador pueda consultar todos los turnos sin
+  * ampliar los permisos del cajero.
+  */
+ private boolean esAdmin(Authentication a){
+  if(a==null||a.getAuthorities()==null)return false;
+  return a.getAuthorities().stream().anyMatch(x->{
+   if(x==null||x.getAuthority()==null)return false;
+   String rol=x.getAuthority().trim().toUpperCase(java.util.Locale.ROOT);
+   return "ROLE_ADMINISTRADOR".equals(rol)||"ADMINISTRADOR".equals(rol)||"ROLE_ADMIN".equals(rol)||"ADMIN".equals(rol);
+  });
+ }
 }
 /** [HU-13..HU-16 / HU-20 / T-29..T-48 END] */

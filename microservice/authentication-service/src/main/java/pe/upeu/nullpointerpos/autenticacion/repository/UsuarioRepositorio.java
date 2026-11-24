@@ -95,7 +95,11 @@ public class UsuarioRepositorio {
         jdbc.update("""
                 INSERT INTO esquema_autenticacion.auditoria_usuarios
                     (id_usuario_objetivo, codigo_administrador, accion, datos)
-                VALUES (?, ?, ?, jsonb_build_object('nombreCompleto', ?, 'correo', ?, 'rol', ?, 'claveRestablecida', ?))
+                VALUES (?, ?, ?, jsonb_build_object(
+                    'nombreCompleto', CAST(? AS text),
+                    'correo', CAST(? AS text),
+                    'rol', CAST(? AS text),
+                    'claveRestablecida', CAST(? AS boolean)))
                 """, idObjetivo, actor, accion, nombre, correo, rol, cambioClave);
     }
 

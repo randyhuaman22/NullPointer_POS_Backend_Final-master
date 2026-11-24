@@ -30,6 +30,18 @@ public class ControladorOperacionesPedido {
         boolean admin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
         return servicio.anular(idPedido, solicitud, auth.getName(), Long.valueOf(auth.getCredentials().toString()), admin);
     }
+
+    /** Eliminación administrativa conservando auditoría: el pedido pasa a ANULADO. */
+    @DeleteMapping("/{idPedido}")
+    public RespuestaPedido eliminar(@PathVariable Long idPedido, Authentication auth) {
+        boolean admin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMINISTRADOR".equals(a.getAuthority()));
+        return servicio.anular(
+                idPedido,
+                new SolicitudAnularPedido("Eliminado por el administrador"),
+                auth.getName(),
+                Long.valueOf(auth.getCredentials().toString()),
+                admin);
+    }
     // [SPRINT 3 / HU-29 / S3-T-51..S3-T-53 END]
 
     // [T-36..T-37 START] API mínima de consulta para comprobar el total antes de aceptar cobro en cashier-service.

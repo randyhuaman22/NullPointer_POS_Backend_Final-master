@@ -34,6 +34,7 @@ public class ConfiguracionSeguridad {
                         .requestMatchers(HttpMethod.GET, "/api/v1/pedidos/salon-activos").hasAnyRole("MOZO", "ADMINISTRADOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/pedidos/*/descuento").hasAnyRole("CAJERO", "ADMINISTRADOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/pedidos/*/anular").hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/pedidos/*").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/auditoria/**", "/api/v1/reportes/**").hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/pedidos/*/listo-cocina").hasAnyRole("COCINERO", "ADMINISTRADOR")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/pedidos/detalle/**").hasAnyRole("COCINERO", "ADMINISTRADOR")

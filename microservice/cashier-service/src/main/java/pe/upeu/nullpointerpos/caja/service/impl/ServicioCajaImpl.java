@@ -188,6 +188,26 @@ public class ServicioCajaImpl {
     @Transactional
     public RespuestaCierreCaja cerrar(Long cajero, SolicitudCierreCaja solicitud) {
         var turno = turnoAbierto(cajero);
+        return cerrarTurnoValidado(turno, solicitud);
+    }
+
+    @Transactional
+    public RespuestaCierreCaja cerrarPorId(Long idTurno, Long idActor, boolean esAdmin, SolicitudCierreCaja solicitud) {
+        var turno = repo.turnoPorId(idTurno);
+        if (turno == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El turno de caja #" + idTurno + " no existe.");
+        }
+        Long idDueno = repo.idCajeroDeTurno(idTurno);
+        if (!esAdmin && !Objects.equals(idActor, idDueno)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo el administrador o el cajero dueño puede cerrar este turno.");
+        }
+        if (!"ABIERTO".equalsIgnoreCase(turno.estado())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El turno #" + idTurno + " ya está cerrado.");
+        }
+        return cerrarTurnoValidado(turno, solicitud);
+    }
+
+    private RespuestaCierreCaja cerrarTurnoValidado(RespuestaTurnoCaja turno, SolicitudCierreCaja solicitud) {
         BigDecimal efectivo = repo.totalEfectivo(turno.idTurno());
         BigDecimal esperado = escala(turno.montoInicial()).add(efectivo).setScale(2, RoundingMode.HALF_UP);
         var cierre = repo.cerrar(turno.idTurno(), esperado, escala(solicitud.importeReal()), solicitud.motivo());
@@ -195,6 +215,18 @@ public class ServicioCajaImpl {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El turno ya está cerrado.");
         }
         return cierre;
+    }
+
+    public RespuestaResumenTurnoCaja resumenTurnoActual(Long idCajero) {
+        var resumen = repo.resumenTurnoActual(idCajero);
+        if (resumen == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Aún no existen turnos de caja registrados para este cajero.");
+        }
+        return resumen;
+    }
+
+    public List<RespuestaResumenTurnoCaja> listarTurnosResumen(Long idCajero, boolean esAdmin) {
+        return repo.listarResumenesTurnos(esAdmin ? null : idCajero, esAdmin ? 30 : 20);
     }
     // [SPRINT 3 / HU-20 / S3-T-17..S3-T-19 END]
 
